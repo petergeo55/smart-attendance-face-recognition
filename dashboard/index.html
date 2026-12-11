@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attendance board</title>
+<style>
+:root{
+  --paper:#EDF1F5; --panel:#FFFFFF; --ink:#12203A; --muted:#66748B; --line:#DCE3EC;
+  --in:#1B7F5C; --in-soft:#E3F4EC; --late:#C77A0B; --late-soft:#FBEFD9; --out:#AEB7C4; --out-soft:#F1F3F6;
+  --band:#12203A; --band-ink:#F3F7FC; --band-mute:#9DB0CC; --g:#46C494; --a:#F0A63A;
+  --display:Georgia,"Times New Roman",serif; --body:"Segoe UI",system-ui,-apple-system,Tahoma,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--paper:#0B1220; --panel:#151F36; --ink:#EAF0FA; --muted:#93A1BA; --line:#26334E;
+    --in:#46C494; --in-soft:#143A31; --late:#F0A63A; --late-soft:#3B2E14; --out:#56637C; --out-soft:#1B2640; --band:#0F1A30;}
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body)}
+body{min-height:100vh}
+.band{background:var(--band);color:var(--band-ink);padding:24px clamp(16px,4vw,48px) 34px}
+.bandtop{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;margin-bottom:26px}
+.sname{font-size:1.1rem;font-weight:600}
+.sdate{color:var(--band-mute);font-size:.88rem;margin-top:3px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.08);font-size:.85rem;color:var(--band-mute)}
+.pill i{width:9px;height:9px;border-radius:50%;background:var(--out)}
+.pill.live i{background:var(--g);box-shadow:0 0 0 4px rgba(70,196,148,.25)}
+.pill.demo i,.pill.off i{background:var(--a);box-shadow:0 0 0 4px rgba(240,166,58,.25)}
+.bandmain{display:flex;flex-wrap:wrap;gap:28px 48px;align-items:center;justify-content:space-between}
+.count{font-family:var(--display);font-size:clamp(4rem,11vw,7.6rem);line-height:.95;font-weight:700;letter-spacing:-.03em}
+.count small{font-size:.26em;font-weight:400;color:var(--band-mute);letter-spacing:0;margin-left:.5em;font-family:var(--body)}
+.faces{display:flex;flex-wrap:wrap;gap:16px;margin-top:26px}
+.faces[hidden]{display:none}
+.face{width:68px;text-align:center}
+.face b{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 7px;border-radius:50%;font-size:1.35rem;font-weight:600;
+  border:2px dashed rgba(255,255,255,.28);color:var(--band-mute);transition:background .4s,color .4s,border-color .4s}
+.face span{display:block;font-size:.8rem;color:var(--band-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.face.present b{background:var(--g);border:2px solid var(--g);color:#072B1F}
+.face.late b{background:var(--a);border:2px solid var(--a);color:#3B2402}
+.face.present span,.face.late span{color:var(--band-ink)}
+.face.pop b{animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(.55)}100%{transform:scale(1)}}
+.side{display:flex;align-items:center;gap:26px}
+.ring{width:128px;height:128px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:9}
+.rt{stroke:rgba(255,255,255,.14)} .rv{stroke:var(--g);stroke-linecap:round;stroke-dasharray:326.7;stroke-dashoffset:326.7;transition:stroke-dashoffset .8s ease}
+.ringtxt{position:relative;width:128px;height:128px;margin-left:-154px;display:grid;place-items:center;font-family:var(--display);font-size:1.9rem;font-weight:700}
+.ringtxt small{display:block;font-family:var(--body);font-size:.7rem;font-weight:400;color:var(--band-mute);text-align:center;margin-top:-4px}
+.clock{font-family:var(--display);font-size:2.4rem;font-weight:700;font-variant-numeric:tabular-nums}
+.clock small{display:block;font-family:var(--body);font-size:.82rem;font-weight:400;color:var(--band-mute)}
+.brand{display:flex;align-items:center;gap:14px;min-width:0}
+.logo{width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.1);display:grid;place-items:center;flex:none}
+.bname{font-size:.8rem;color:var(--band-mute);margin-bottom:2px}
+.latest{display:flex;align-items:center;gap:18px;padding:18px 22px;margin-bottom:20px;border-radius:14px;background:var(--in-soft);border:1px solid var(--in)}
+.latest[hidden]{display:none}
+.latest .big{width:62px;height:62px;border-radius:50%;background:var(--in);color:var(--panel);display:grid;place-items:center;font-size:1.6rem;font-weight:700;flex:none}
+.latest .ln{font-size:1.5rem;font-weight:700;line-height:1.2}
+.latest .ls{color:var(--muted);font-size:.92rem;margin-top:4px}
+.latest.late{background:var(--late-soft);border-color:var(--late)} .latest.late .big{background:var(--late)}
+.latest.pop{animation:slide .6s ease-out}
+@keyframes slide{0%{transform:translateY(-12px);opacity:0}100%{transform:none;opacity:1}}
+.top-r{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn,select.pick{font:inherit;font-size:.85rem;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:var(--band-ink);cursor:pointer}
+select.pick{max-width:min(420px,80vw)}
+select.pick option{color:#12203A;background:#fff}
+.btn:hover{background:rgba(255,255,255,.18)} .btn:focus-visible,select.pick:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.btn.go{background:var(--g);border-color:var(--g);color:#072B1F;font-weight:600} .btn.go:hover{filter:brightness(1.08)}
+.btn[disabled]{opacity:.4;cursor:not-allowed;filter:none}
+.row{cursor:pointer} .row:hover{background:var(--out-soft)}
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:12px 20px;border-radius:12px;background:var(--ink);color:var(--paper);font-size:.9rem;transition:all .3s;max-width:90vw;z-index:9}
+.toast.show{opacity:1;transform:translate(-50%,0)} .toast.bad{background:#B3261E;color:#fff}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:0;width:min(620px,92vw)}
+dialog::backdrop{background:rgba(8,14,26,.55)}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:22px 24px 16px;border-bottom:1px solid var(--line)}
+.dh h3{margin:0;font-size:1.3rem} .dh p{margin:4px 0 0;color:var(--muted);font-size:.9rem}
+.dx{font:inherit;font-size:1.3rem;line-height:1;background:none;border:0;color:var(--muted);cursor:pointer;padding:4px 8px}
+.dsum{padding:14px 24px;color:var(--muted);font-size:.92rem;border-bottom:1px solid var(--line)}
+.dwrap{max-height:60vh;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:.9rem} th{text-align:left;color:var(--muted);font-weight:500;padding:10px 24px} td{padding:11px 24px;border-top:1px solid var(--line)}
+@media print{
+  body{background:#fff;color:#000}
+  .band{background:#fff;color:#000;padding:0 0 12px;border-bottom:2px solid #000}
+  .actions,.pill,.faces,.ring,.ringtxt,.latest,aside,.clock,#note,.toast,.bname,select.pick{display:none!important}
+  .sdate,.count small{color:#333} .count{font-size:2.2rem} .bandmain{margin:0} main{display:block;padding:12px 0}
+  .panel{border:0} .row{break-inside:avoid}
+}
+main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:24px;align-items:start;padding:28px clamp(16px,4vw,48px) 40px}
+@media (max-width:860px){main{grid-template-columns:1fr}.ringtxt{margin-left:-154px}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.panel h2{margin:0;padding:16px 20px;font-size:.95rem;font-weight:600;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.panel h2 span{color:var(--muted);font-weight:400}
+.filter{display:flex;gap:6px}
+.filter button{font:inherit;font-size:.8rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--muted);cursor:pointer}
+.filter button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line);border-left:4px solid transparent}
+.row:last-child{border-bottom-width:0}
+.row.present{border-left-color:var(--in)} .row.late{border-left-color:var(--late)}
+.av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:1.05rem;background:var(--out-soft);color:var(--muted)}
+.row.present .av{background:var(--in-soft);color:var(--in)} .row.late .av{background:var(--late-soft);color:var(--late)}
+.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cd{color:var(--muted);font-size:.85rem;margin-top:2px}
+.st{text-align:right;font-size:.82rem;color:var(--muted)}
+.chip{display:inline-block;margin-bottom:4px;padding:3px 11px;border-radius:999px;font-size:.82rem;font-weight:600;background:var(--out-soft);color:var(--muted)}
+.row.present .chip{background:var(--in-soft);color:var(--in)} .row.late .chip{background:var(--late-soft);color:var(--late)}
+.row.new{animation:flash 1.8s ease-out}
+@keyframes flash{0%{background:var(--in-soft)}100%{background:transparent}}
+.feed{list-style:none;margin:0;padding:6px 0;max-height:70vh;overflow:auto}
+.feed li{display:flex;gap:14px;padding:12px 20px;font-size:.92rem;align-items:baseline}
+.feed time{color:var(--muted);font-variant-numeric:tabular-nums;min-width:52px}
+.feed em{font-style:normal;color:var(--muted);margin-left:auto;font-size:.82rem;white-space:nowrap}
+.empty{padding:26px 20px;color:var(--muted);font-size:.92rem}
+#note{margin-top:18px;color:var(--muted);font-size:.85rem;max-width:62ch}
+/* start a lecture */
+.starter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 22px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.starter[hidden]{display:none}
+.starter b{font-size:.85rem;color:var(--band-mute);font-weight:500;margin-right:4px}
+.starter select,.starter input{font:inherit;font-size:.88rem;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:var(--band-ink)}
+.starter select option{color:#12203A;background:#fff}
+.starter input{width:5.2em}
+.starter .btn.go{padding:9px 18px;font-size:.92rem}
+/* live camera */
+.cam{position:relative;margin-bottom:20px;border-radius:14px;overflow:hidden;background:#05080F;border:1px solid var(--line);aspect-ratio:16/9}
+.cam img{display:block;width:100%;height:100%;object-fit:contain}
+.cam .off{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#9DB0CC;font-size:.95rem;line-height:1.6}
+.cam .off[hidden]{display:none}
+.cam .tag{position:absolute;left:12px;bottom:12px;padding:5px 11px;border-radius:999px;background:rgba(5,8,15,.7);color:#F3F7FC;font-size:.8rem}
+@media print{.starter,.cam,#bLogout{display:none!important}}
+/* login */
+.login{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:var(--band);padding:20px}
+.login[hidden]{display:none}
+.login form{width:min(380px,100%);background:var(--panel);color:var(--ink);border-radius:16px;padding:28px 26px;display:grid;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.login h2{margin:0 0 4px;font-size:1.25rem}
+.login p{margin:0 0 6px;color:var(--muted);font-size:.9rem}
+.login input{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+.login button{font:inherit;font-weight:600;padding:11px;border:0;border-radius:10px;background:var(--in);color:#fff;cursor:pointer}
+.login .err{color:#B3261E;font-size:.88rem;min-height:1.2em}
+.who{font-size:.8rem;color:var(--band-mute)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="band">
+  <div class="bandtop">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#F3F7FC" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="11" r="2.6"/><path d="M7.5 17c.8-2 2.6-3 4.5-3s3.7 1 4.5 3"/></svg></div>
+      <div><div class="bname">Smart University Attendance</div><div class="sname" id="sess">Loading…</div><div class="sdate" id="date"></div></div>
+    </div>
+    <div class="top-r">
+      <select class="pick" id="pick" aria-label="Lecture session"></select>
+      <div class="actions">
+        <button class="btn" id="bNew">New lecture</button>
+        <button class="btn go" id="bOpen">Open session</button>
+        <button class="btn" id="bClose">Close session</button>
+        <button class="btn" id="bCsv">Export CSV</button>
+        <button class="btn" id="bPrint">Print / PDF</button>
+        <button class="btn" id="bLogout" title="Log out">Log out</button>
+      </div>
+      <span class="pill" id="pill"><i></i><span id="pilltxt">Connecting…</span></span>
+    </div>
+  </div>
+  <form class="starter" id="starter">
+    <b>Start a lecture now</b>
+    <select id="sCourse" aria-label="Course" required></select>
+    <select id="sRoom" aria-label="Classroom" required></select>
+    <input id="sMin" type="number" min="10" max="600" value="120" aria-label="Minutes"> <b>min</b>
+    <button class="btn go" type="submit" id="sGo">Start lecture</button>
+  </form>
+  <div class="bandmain">
+    <div>
+      <div class="count"><span id="n">0</span><small id="of">of 0 in the room</small></div>
+      <div class="faces" id="faces"></div>
+    </div>
+    <div class="side">
+      <svg class="ring" viewBox="0 0 120 120"><circle class="rt" cx="60" cy="60" r="52"/><circle class="rv" id="rv" cx="60" cy="60" r="52"/></svg>
+      <div class="ringtxt"><div><span id="rate">0%</span><small>attendance</small></div></div>
+      <div class="clock"><span id="clock"></span><small id="split"></small></div>
+    </div>
+  </div>
+</div>
+
+<main>
+  <section>
+    <div class="cam" id="camBox">
+      <img id="cam" alt="Live camera">
+      <div class="off" id="camOff">Camera is not running.<br>Start it with <b>Start Demo</b> (or: python -m ai_engine.attend --follow --serve 8001)</div>
+      <span class="tag" id="camTag" hidden></span>
+    </div>
+    <div class="latest" id="latest" hidden>
+      <div class="big" id="lbig"></div>
+      <div><div class="ln" id="lname" dir="auto"></div><div class="ls" id="lmeta"></div></div>
+    </div>
+    <div class="panel">
+      <h2>Class list <span id="summary"></span>
+        <span class="filter" id="filter">
+          <button data-f="all" class="on">All</button><button data-f="here">Here</button><button data-f="absent">Not here</button>
+        </span>
+      </h2>
+      <div id="roster"></div>
+    </div>
+    <div id="note"></div>
+  </section>
+  <aside class="panel">
+    <h2>Arrivals</h2>
+    <ul class="feed" id="feed"></ul>
+  </aside>
+</main>
+<dialog id="dlg">
+  <div class="dh"><div><h3 id="dname" dir="auto"></h3><p id="dcode"></p></div><button class="dx" id="dclose" aria-label="Close">×</button></div>
+  <div class="dsum" id="dsum"></div>
+  <div class="dwrap" id="dbody"></div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<div class="login" id="login" hidden>
+  <form id="loginForm" autocomplete="on">
+    <h2>Smart University Attendance</h2>
+    <p>Log in to run lectures and see attendance.</p>
+    <input id="lUser" name="username" autocomplete="username" placeholder="Username" required>
+    <input id="lPass" name="password" type="password" autocomplete="current-password" placeholder="Password" required>
+    <div class="err" id="lErr"></div>
+    <button type="submit" id="lGo">Log in</button>
+  </form>
+</div>
+
+<script>
+// ── CONFIG ───────────────────────────────────────────────
+// Served by the backend at /dashboard, so the API is this same address (no CORS needed).
+// Opened as a plain file, it falls back to the local backend.
+const CFG = {
+  API: location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8000",
+  CAMERA: `http://${location.hostname || "127.0.0.1"}:8001`,   // ai_engine.attend --serve 8001
+  POLL_MS: 3000,          // current lecture (session + summary)
+  LIST_MS: 30000,         // lecture list for the picker and live-lecture detection
+  FACES_MAX: 40           // above this many students the circle row is hidden (list only)
+};
+
+const DEMO = [
+  {id:1, name:"Sample Student A", code:"DEMO001"},
+  {id:2, name:"Sample Student B", code:"DEMO002"},
+  {id:3, name:"Sample Student C", code:"DEMO003"},
+  {id:4, name:"Sample Student D", code:"DEMO004"},
+  {id:5, name:"Sample Student E", code:"DEMO005"}
+];
+
+// ── helpers ──────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const fmt = t => { const d = new Date(t); return t && !isNaN(d) ? d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) : "—"; };
+const fmtDay = t => new Date(t).toLocaleDateString([], {weekday:"short", day:"numeric", month:"short"});
+// ETag-aware GET: remembers ETag + body per path and sends If-None-Match, so an unchanged
+// poll is a tiny 304 that reuses the cached body. Returns {data, changed}.
+// Login: the token from POST /auth/login is kept in this browser (localStorage) until it
+// expires or you log out; every API call sends it. A 401 shows the login screen again.
+let TOKEN = null;
+try { TOKEN = localStorage.getItem("sua_token"); } catch {}
+const authHeaders = (extra = {}) => TOKEN ? {...extra, "Authorization": "Bearer " + TOKEN} : extra;
+class AuthError extends Error {}
+function needLogin(message){
+  TOKEN = null;
+  try { localStorage.removeItem("sua_token"); } catch {}
+  // The 3-second poll keeps landing here while the login screen is up: only the FIRST
+  // time may set the message and move the cursor, or typing the password gets interrupted.
+  if ($("login").hidden) {
+    $("lErr").textContent = message || "";
+    $("login").hidden = false;
+    setTimeout(() => $("lUser").focus(), 50);
+  }
+  throw new AuthError("not logged in");
+}
+async function checked(r){
+  if (r.status === 401) needLogin("Your session ended. Log in again.");
+  if (r.status === 403) { let m = "Not allowed"; try { m = (await r.json()).error.message; } catch {} throw new Error(m); }
+  return r;
+}
+
+const etags = new Map();
+async function fetchJSON(p){
+  if (!TOKEN) needLogin();
+  const c = etags.get(p);
+  const r = await checked(await fetch(CFG.API + p, {
+    cache: "no-store",                             // this cache, not the browser's, answers 304s
+    headers: authHeaders(c ? {"If-None-Match": c.etag} : {}),
+    signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined   // a hung request must not stall polling
+  }));
+  if (r.status === 304 && c) return {data: c.data, changed: false};
+  if (!r.ok) { let m = ""; try { m = (await r.json()).error.message; } catch {} throw new Error(m || p + " → HTTP " + r.status); }
+  const data = await r.json(), etag = r.headers.get("ETag");
+  etags.delete(p);
+  if (etag) {
+    etags.set(p, {etag, data});
+    if (etags.size > 50) etags.delete(etags.keys().next().value);   // drop the oldest path
+  }
+  return {data, changed: true};
+}
+const getJSON = async p => (await fetchJSON(p)).data;
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const first = n => String(n).split(" ")[0];
+const initial = n => Array.from(String(n || "?"))[0];
+const methodName = m => m === "rfid" ? "RFID card" : m === "manual" ? "Manual" : "Face";
+
+let session = null, sessions = [], current = [], lastMode = "demo", lastId, prev = new Set(), started = false;
+let filter = "all", demoStart = Date.now();
+let shownId = null;       // on screen: a session id, "idle", or null (demo / offline / must redraw)
+
+// ── which session ────────────────────────────────────────
+// ?session=ID in the address pins one lecture. Without it the board shows the LIVE lecture:
+// the open session opened most recently, which is exactly the one the camera records for.
+function wantedId(){ const v = new URLSearchParams(location.search).get("session"); return v ? Number(v) : null; }
+function setWanted(id){
+  const url = new URL(location.href);
+  if (id) url.searchParams.set("session", id); else url.searchParams.delete("session");
+  history.replaceState(null, "", url);
+}
+const latestOpen = list => list.filter(s => s.status === "open")
+  .sort((a, b) => String(b.opened_at).localeCompare(String(a.opened_at)))[0] || null;
+
+function sessionLabel(s){
+  const parts = [`#${s.id}`, s.title];
+  if (s.classroom) parts.push(s.classroom.name);
+  parts.push(`${fmtDay(s.scheduled_start)} ${fmt(s.scheduled_start)}`, s.status);
+  return parts.join(" · ");
+}
+
+// The list is fetched every LIST_MS, or sooner when listStale is set (a lecture was started,
+// opened or closed, or the camera reports a lecture this board is not showing).
+// The live lecture comes from the same list the camera uses (?status=open&limit=100): the
+// newest 50 by scheduled_start can be all future lectures of a weekly timetable.
+let listOk = false, listAt = 0, listStale = false, openSessions = [];
+async function loadSessions(){
+  let r, o;
+  try { [r, o] = await Promise.all([fetchJSON("/sessions?limit=50"), fetchJSON("/sessions?status=open&limit=100")]); }
+  catch (e) { listOk = false; throw e; }
+  openSessions = o.data.filter(s => s.status === "open");
+  const known = new Set(r.data.map(s => s.id));
+  sessions = [...openSessions.filter(s => !known.has(s.id)), ...r.data];   // the picker also offers open ones past the 50
+  listAt = Date.now(); listOk = true; listStale = false;
+  const pick = $("pick");
+  if (!r.changed && !o.changed && pick.options.length > 1) return;   // unchanged: keep the picker (and an open dropdown) as is
+  pick.innerHTML = `<option value="">● Live lecture (what the camera records)</option>` +
+    sessions.map(s => `<option value="${s.id}">${esc(sessionLabel(s))}</option>`).join("");
+  pick.value = wantedId() || "";
+}
+
+// ── data ─────────────────────────────────────────────────
+// -> null when no lecture is open (live mode), else {id, list, changed}.
+async function loadLive(forced = false){
+  const want = wantedId();
+  const due = forced || !listOk || listStale || Date.now() - listAt >= CFG.LIST_MS;
+  if (due) {
+    if (want) await loadSessions().catch(() => {});   // pinned lecture: the list only feeds the picker
+    else await loadSessions();
+  }
+  let id = want;
+  if (!id) {
+    const live = latestOpen(openSessions);
+    if (!live) return null;                          // nothing is open: show the "start" hint
+    id = live.id;
+  }
+  const [meta, sum] = await Promise.all([fetchJSON(`/sessions/${id}`), fetchJSON(`/sessions/${id}/summary`)]);
+  // The live lecture was closed elsewhere: look for the new live one right away (once).
+  if (!want && meta.data.status !== "open" && !due) return loadLive(true);
+  session = meta.data;
+  const changed = meta.changed || sum.changed;
+  if (!changed && id === shownId) return {id, list: current, changed};
+  const s = sum.data;
+  const here = [...s.present, ...s.late].map(a => ({
+    id: a.student_id, name: a.full_name, code: a.student_code,
+    status: a.status, method: a.method, time: a.occurred_at
+  }));
+  const away = s.absent.map(x => ({id: x.id, name: x.full_name, code: x.student_code, status: "absent", method: "", time: null}));
+  return {id, changed, list: [...here, ...away].sort((a, b) => String(a.code).localeCompare(String(b.code)))};
+}
+
+function loadDemo(){
+  const arrived = Math.min(Math.floor((Date.now() - demoStart) / 4000) % 9, DEMO.length);
+  return DEMO.map((s, i) => ({
+    ...s,
+    status: i < arrived ? (i === 3 ? "late" : "present") : "absent",
+    method: i < arrived ? (i === 4 ? "rfid" : "face") : "",
+    time:   i < arrived ? new Date(demoStart + i * 4000).toISOString() : null
+  }));
+}
+
+// ── render ───────────────────────────────────────────────
+function idleHint(){
+  $("sess").textContent = "No lecture is open";
+  $("date").textContent = "Choose a course and a classroom above, then press Start lecture.";
+  $("roster").innerHTML = `<div class="empty">When a lecture starts, its enrolled students appear here.</div>`;
+  $("summary").textContent = "";
+  $("feed").innerHTML = `<div class="empty">No lecture is open.</div>`;
+  document.title = "Attendance board";
+}
+
+function renderHeader(){
+  if (!session) {
+    $("sess").textContent = lastMode === "demo" ? "Demo" : "No lecture is open";
+    $("date").textContent = ""; $("bOpen").disabled = $("bClose").disabled = true;
+    showStarter(); return;
+  }
+  $("sess").textContent = session.title;
+  const bits = [];
+  if (session.classroom) bits.push(session.classroom.name);
+  bits.push(`${fmtDay(session.scheduled_start)}, ${fmt(session.scheduled_start)} – ${fmt(session.scheduled_end)}`);
+  bits.push(session.status === "open" ? "Open for attendance" : session.status === "scheduled" ? "Not opened yet" : "Closed");
+  $("date").textContent = bits.join(" · ");
+  document.title = session.title + " · Attendance";
+  $("bOpen").disabled = session.status !== "scheduled";
+  $("bClose").disabled = session.status !== "open";
+  showStarter();
+}
+
+// The "start a lecture" bar shows when nothing is open (or after pressing "New lecture"),
+// and folds away during a lecture so the camera has more room.
+let starterWanted = false;
+function showStarter(){
+  const busy = session && session.status === "open";
+  $("starter").hidden = busy && !starterWanted;
+  $("bNew").hidden = !busy || starterWanted;
+}
+
+function render(list, mode, err){
+  current = list; lastMode = mode;
+  const here = list.filter(s => s.status !== "absent");
+  const late = here.filter(s => s.status === "late").length;
+  const rate = list.length ? Math.round(here.length / list.length * 100) : 0;
+  const fresh = new Set(here.map(s => s.id));
+  const nRfid = here.filter(s => s.method === "rfid").length, nFace = here.length - nRfid;
+
+  renderHeader();
+  $("n").textContent = here.length;
+  $("of").textContent = `of ${list.length} in the room`;
+  $("rate").textContent = rate + "%";
+  $("rv").style.strokeDashoffset = 326.7 * (1 - rate / 100);
+  $("split").textContent = `Face ${nFace} · RFID ${nRfid}`;
+  $("summary").textContent = `${late} late · ${list.length - here.length} not here yet`;
+
+  const faces = $("faces");
+  faces.hidden = list.length > CFG.FACES_MAX;
+  if (!faces.hidden) faces.innerHTML = list.map(s => {
+    const pop = started && fresh.has(s.id) && !prev.has(s.id) ? " pop" : "";
+    return `<div class="face ${s.status !== "absent" ? s.status : ""}${pop}"><b>${esc(initial(s.name))}</b><span dir="auto">${esc(first(s.name))}</span></div>`;
+  }).join("");
+
+  const shown = list.filter(s => filter === "all" || (filter === "here" ? s.status !== "absent" : s.status === "absent"));
+  $("roster").innerHTML = shown.length ? shown.map(s => {
+    const isNew = started && fresh.has(s.id) && !prev.has(s.id);
+    const label = s.status === "absent" ? "Not here yet" : s.status === "late" ? "Late" : "In the room";
+    const meta  = s.status === "absent" ? "" : `${fmt(s.time)} · ${methodName(s.method)}`;
+    return `<div class="row ${s.status}${isNew ? " new" : ""}" data-id="${s.id}" tabindex="0">
+      <div class="av">${esc(initial(s.name))}</div>
+      <div><div class="nm" dir="auto">${esc(s.name)}</div><div class="cd">${esc(s.code)}</div></div>
+      <div class="st"><span class="chip">${label}</span><br>${meta}</div></div>`;
+  }).join("") : `<div class="empty">${list.length ? "Nobody in this group." : "No students are enrolled in this course yet."}</div>`;
+  prev = fresh; started = true;
+
+  const feed = here.slice().sort((a, b) => new Date(b.time) - new Date(a.time));
+  $("feed").innerHTML = feed.length
+    ? feed.map(s => `<li><time>${fmt(s.time)}</time><span dir="auto">${esc(s.name)}</span><em>${s.method === "rfid" ? "RFID" : "Face"}${s.status === "late" ? " · late" : ""}</em></li>`).join("")
+    : `<div class="empty">Waiting for the first student. Stand in front of the camera and turn your head when asked.</div>`;
+
+  const L = feed[0], box = $("latest");
+  if (L){
+    const changed = lastId !== undefined && L.id !== lastId;
+    box.hidden = false;
+    box.className = "latest" + (L.status === "late" ? " late" : "") + (changed ? " pop" : "");
+    $("lbig").textContent = initial(L.name);
+    $("lname").textContent = L.name;
+    $("lmeta").textContent = `Just checked in · ${fmt(L.time)} · ${methodName(L.method)}${L.status === "late" ? " · late" : ""}`;
+    lastId = L.id;
+  } else { box.hidden = true; lastId = undefined; }
+
+  $("pill").className = "pill " + mode;
+  $("pilltxt").textContent = mode === "live" ? "Live · updating every 3 s"
+    : mode === "off" ? "Server not reachable · showing last data" : "Demo data · backend not reachable";
+  $("note").textContent = mode === "demo"
+    ? `Showing sample students so you can see the layout. ${err ? "Reason: " + err + ". " : ""}Start the backend and open http://127.0.0.1:8000/dashboard`
+    : mode === "off" ? `Lost the connection (${err}). Retrying every 3 s.` : "";
+}
+
+async function tick(){
+  try {
+    const r = await loadLive();
+    if (r === null) {
+      if (shownId === "idle" && lastMode === "live") return;   // still idle: nothing to redraw
+      session = null; render([], "live"); idleHint(); shownId = "idle"; return;
+    }
+    if (!r.changed && r.id === shownId && lastMode === "live") return;   // all 304: skip re-rendering
+    render(r.list, "live"); shownId = r.id;
+  }
+  catch (e) {
+    shownId = null;
+    if (e instanceof AuthError) return;  // the login screen is showing
+    if (lastMode === "live" || lastMode === "off") render(current, "off", e.message);  // keep real data, never mix in demo
+    else { session = null; render(loadDemo(), "demo", e.message); }
+  }
+}
+
+// One poll loop: a tick every POLL_MS, never two at once, paused while the tab is hidden.
+// poll() also runs a tick right away (after "Start lecture", open/close, picker change).
+let pollT = null, polling = false, pollAgain = false;
+async function poll(){
+  clearTimeout(pollT); pollT = null;
+  if (polling) { pollAgain = true; return; }
+  polling = true;
+  try { await tick(); } catch (e) { console.error(e); }
+  finally { polling = false; }
+  if (pollAgain) { pollAgain = false; return poll(); }
+  if (!document.hidden) pollT = setTimeout(poll, CFG.POLL_MS);
+}
+function clock(){
+  const d = new Date();
+  $("clock").textContent = d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+}
+
+let tt;
+function toast(msg, ok = true){
+  const t = $("toast"); t.textContent = msg; t.className = "toast show" + (ok ? "" : " bad");
+  clearTimeout(tt); tt = setTimeout(() => t.className = "toast", 4000);
+}
+async function sessionAction(kind){
+  if (!session) return;
+  if (kind === "close" && !confirm("Close this session? Students will no longer be able to register.")) return;
+  try {
+    const r = await checked(await fetch(`${CFG.API}/sessions/${session.id}/${kind}`, {method: "POST", headers: authHeaders()}));
+    if (!r.ok) { let m = `HTTP ${r.status}`; try { m = (await r.json()).error.message; } catch {} throw new Error(m); }
+    toast(kind === "open" ? "Session opened" : "Session closed");
+    listStale = true; poll();
+  } catch (e) { if (!(e instanceof AuthError)) toast("Could not " + kind + " the session: " + e.message, false); }
+}
+function exportCSV(){
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const title = session ? session.title : "demo";
+  const rows = [["Session", "Student code", "Name", "Status", "Method", "Time"],
+    ...current.map(s => [title, s.code, s.name, s.status, s.method, s.time ? new Date(s.time).toLocaleString() : ""])];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], {type: "text/csv;charset=utf-8"}));
+  a.download = `attendance_session_${session ? session.id : "demo"}.csv`; a.click();
+  toast("CSV downloaded");
+}
+async function openStudent(id){
+  const s = current.find(x => x.id == id); if (!s) return;
+  $("dname").textContent = s.name; $("dcode").textContent = s.code;
+  $("dsum").textContent = "Loading…"; $("dbody").innerHTML = ""; $("dlg").showModal();
+  if (lastMode === "demo") { $("dsum").textContent = "Sample data · start the backend to see real history"; return; }
+  try {
+    const recs = await getJSON(`/attendance?student_id=${id}&limit=200`);
+    const byId = Object.fromEntries(sessions.map(x => [x.id, x]));
+    const late = recs.filter(r => r.status === "late").length;
+    $("dsum").textContent = `${recs.length} lecture${recs.length === 1 ? "" : "s"} attended · ${late} late`;
+    $("dbody").innerHTML = recs.length ? `<table><tr><th>Lecture</th><th>Status</th><th>Method</th><th>Time</th></tr>` +
+      recs.map(r => { const x = byId[r.session_id];
+        return `<tr><td>${esc(x ? x.title : "#" + r.session_id)}</td><td>${esc(r.status)}</td><td>${esc(methodName(r.method))}</td><td>${esc(fmtDay(r.occurred_at) + " " + fmt(r.occurred_at))}</td></tr>`;
+      }).join("") + "</table>"
+      : `<div class="empty">No attendance recorded yet.</div>`;
+  } catch (e) { $("dsum").textContent = "Could not load history: " + e.message; }
+}
+
+$("bNew").onclick = () => { starterWanted = true; showStarter(); $("sCourse").focus(); };
+$("bOpen").onclick = () => sessionAction("open");
+$("bClose").onclick = () => sessionAction("close");
+$("bCsv").onclick = exportCSV;
+$("bPrint").onclick = () => window.print();
+$("dclose").onclick = () => $("dlg").close();
+$("dlg").addEventListener("click", e => { if (e.target === $("dlg")) $("dlg").close(); });
+$("roster").addEventListener("click", e => { const r = e.target.closest(".row"); if (r) openStudent(r.dataset.id); });
+$("roster").addEventListener("keydown", e => { if (e.key === "Enter") { const r = e.target.closest(".row"); if (r) openStudent(r.dataset.id); } });
+$("pick").addEventListener("change", e => {
+  setWanted(e.target.value || null); session = null; started = false; lastId = undefined; shownId = null; poll();
+});
+
+// ── start a lecture (the camera follows the newest open lecture) ──
+async function loadCatalog(){
+  const [courses, rooms] = await Promise.all([
+    getJSON("/courses?active_only=true&limit=500"), getJSON("/classrooms?active_only=true&limit=500")]);
+  $("sCourse").innerHTML = courses.map(c => `<option value="${c.id}">${esc(c.code)} - ${esc(c.name)}</option>`).join("");
+  $("sRoom").innerHTML = rooms.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
+  try {  // remember the last choice on this computer
+    const last = JSON.parse(localStorage.getItem("starter") || "{}");
+    if (last.course && courses.some(c => c.id == last.course)) $("sCourse").value = last.course;
+    if (last.room && rooms.some(r => r.id == last.room)) $("sRoom").value = last.room;
+    if (last.min) $("sMin").value = last.min;
+  } catch {}
+  $("sGo").disabled = !courses.length || !rooms.length;
+}
+async function post(path, body){
+  const r = await checked(await fetch(CFG.API + path, {method: "POST", headers: authHeaders({"Content-Type": "application/json"}),
+    body: body ? JSON.stringify(body) : undefined}));
+  if (!r.ok) { let m = `HTTP ${r.status}`; try { m = (await r.json()).error.message; } catch {} throw new Error(m); }
+  return r.json();
+}
+$("starter").addEventListener("submit", async e => {
+  e.preventDefault();
+  const course_id = Number($("sCourse").value), classroom_id = Number($("sRoom").value);
+  const minutes = Math.max(10, Number($("sMin").value) || 120);
+  try { localStorage.setItem("starter", JSON.stringify({course: course_id, room: classroom_id, min: minutes})); } catch {}
+  $("sGo").disabled = true;
+  try {
+    // Only one lecture can be open per classroom: offer to close the one in THIS room.
+    // Lectures in other classrooms are left alone.
+    const open = (await getJSON(`/sessions?status=open&classroom_id=${classroom_id}&limit=100`))
+      .filter(s => s.status === "open" && s.classroom_id === classroom_id);
+    if (open.length) {
+      const names = open.map(s => s.title).join(", ");
+      if (!confirm(`Still open in this classroom: ${names}.\n\nClose it and start the new lecture?`)) return;
+      for (const s of open) await post(`/sessions/${s.id}/close`);
+    }
+    const start = new Date(); start.setSeconds(0, 0);
+    const created = await post("/sessions", {course_id, classroom_id,
+      scheduled_start: start.toISOString(), scheduled_end: new Date(start.getTime() + minutes * 60000).toISOString()});
+    await post(`/sessions/${created.id}/open`);
+    toast(`Lecture started: ${created.title}. The camera is recording for it.`);
+    setWanted(null); session = null; started = false; lastId = undefined; starterWanted = false; shownId = null;
+    $("pick").value = ""; listStale = true; poll();   // show the new lecture now, not at the next list refresh
+  } catch (err) { if (!(err instanceof AuthError)) toast("Could not start the lecture: " + err.message, false); }
+  finally { $("sGo").disabled = false; }
+});
+
+// ── login / logout ──
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("lGo").disabled = true; $("lErr").textContent = "";
+  try {
+    const r = await fetch(CFG.API + "/auth/login", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({username: $("lUser").value, password: $("lPass").value})});
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { $("lErr").textContent = (body.error && body.error.message) || "Could not log in"; return; }
+    TOKEN = body.access_token;
+    try { localStorage.setItem("sua_token", TOKEN); } catch {}
+    $("lPass").value = ""; $("login").hidden = true;
+    showWho(body.user.full_name + " (" + body.user.role + ")");
+    etags.clear(); listStale = true;
+    loadCatalog().catch(() => {}); poll();
+  } catch (err) { $("lErr").textContent = "Server not reachable"; }
+  finally { $("lGo").disabled = false; }
+});
+$("bLogout").onclick = async () => {
+  try { await fetch(CFG.API + "/auth/logout", {method: "POST", headers: authHeaders()}); } catch {}
+  etags.clear();
+  try { needLogin("Logged out."); } catch {}
+};
+function showWho(text){
+  let el = document.getElementById("who");
+  if (!el) { el = document.createElement("div"); el.id = "who"; el.className = "who"; document.querySelector(".brand > div:last-child").appendChild(el); }
+  el.textContent = text ? "Signed in: " + text : "";
+}
+
+// ── live camera (served by the camera program on port 8001) ──
+let camOk = false, camT = null, camSeen;
+function startCam(){ $("cam").src = `${CFG.CAMERA}/stream?t=${Date.now()}`; }
+function stopCam(){ camOk = false; $("cam").src = ""; }   // drops the MJPEG connection, so the camera stops encoding
+$("cam").addEventListener("load", () => { camOk = true; $("camOff").hidden = true; });
+$("cam").addEventListener("error", () => { camOk = false; $("camOff").hidden = false; $("camTag").hidden = true; });
+async function camStatus(){
+  try {
+    const r = await fetch(`${CFG.CAMERA}/status`, {cache: "no-store"});
+    const st = await r.json();
+    if (document.hidden) return;         // answer arrived after the tab was hidden: keep the stream off
+    if (!camOk) startCam();              // camera came (back) up: reconnect the picture
+    // The picture itself shows the lecture, the counter and the instructions.
+    $("camBox").title = st.session_id ? `Recording for #${st.session_id} ${st.title}` : "Camera waiting: no lecture open";
+    // The camera follows a lecture this board is not showing (opened elsewhere): refresh the list now
+    // instead of waiting for the 30 s refresh. Once per camera lecture, so it cannot loop.
+    if (st.session_id !== camSeen) {
+      camSeen = st.session_id;
+      if (st.session_id && !wantedId() && shownId !== null && (!session || session.id !== st.session_id)) { listStale = true; poll(); }
+    }
+  } catch {
+    camOk = false; $("camOff").hidden = false; $("camTag").hidden = true;
+  }
+}
+$("filter").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  filter = b.dataset.f;
+  [...$("filter").children].forEach(x => x.classList.toggle("on", x === b));
+  render(current, lastMode);
+});
+
+// Hidden tab: stop polling and the camera stream. Visible again: restart both right away.
+function resume(){
+  clearInterval(camT); startCam(); camStatus(); camT = setInterval(camStatus, 3000);
+  clock(); poll();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { clearTimeout(pollT); pollT = null; clearInterval(camT); camT = null; stopCam(); }
+  else resume();
+});
+
+clock(); setInterval(clock, 1000);
+if (TOKEN) getJSON("/auth/me").then(me => showWho(me.name + " (" + me.role + ")")).catch(() => {});
+loadCatalog().catch(() => { $("sGo").disabled = true; });
+if (document.hidden) poll();   // opened in a background tab: load once, the stream starts when shown
+else resume();                 // first poll also loads the picker list
+</script>
+</body>
+</html>

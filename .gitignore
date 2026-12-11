@@ -1,0 +1,37 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets and local config
+.env
+
+# Local databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Real student data (names / IDs) must never be committed
+scripts/students.csv
+
+# Future: biometric data and models
+*.npy
+*.onnx
+
+# Face photos and face data (biometric, never commit)
+enrollment/
+ai_engine/data/
+ai_engine/models/
+
+# Who is enrolled in which course (student IDs)
+scripts/enrollments.csv
+
+# Database backups (contain student data)
+data/backups/
+
+# One-click demo state (process ids)
+.demo_state.json
+
+# graphify knowledge graph (rebuild with: graphify update .)
+graphify-out/

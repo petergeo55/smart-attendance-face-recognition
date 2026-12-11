@@ -1,0 +1,7 @@
+{
+  "camera": "0",
+  "camera_port": 8001,
+  "room": "",
+  "api": "http://127.0.0.1:8000",
+  "display_fps": 30
+}
